@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WebStorage Bridge API</title>
+  <!-- Load Tailwind CSS for a clean and responsive layout -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-image:
+        radial-gradient(circle at 15% 15%, rgba(16, 185, 129, 0.14), transparent 42%),
+        radial-gradient(circle at 85% 20%, rgba(217, 70, 239, 0.14), transparent 45%),
+        radial-gradient(circle at 75% 85%, rgba(139, 92, 246, 0.12), transparent 45%);
+    }
+    .material-symbols-rounded {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      line-height: 1;
+    }
+  </style>
+</head>
+<body class="bg-[#0b1210] text-emerald-50 min-h-screen flex items-center justify-center p-4 sm:p-6 selection:bg-fuchsia-500/30 selection:text-pink-200">
+
+  <!-- Main container -->
+  <div class="w-full max-w-xl space-y-4">
+
+    <!-- Primary clean card: generate a hidden account key with a single button -->
+    <div class="bg-[#111c18]/90 backdrop-blur border border-emerald-900/60 rounded-2xl p-6 shadow-xl space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 class="text-base font-semibold text-white">Account key</h2>
+          <p class="text-xs text-emerald-200/60 mt-0.5">Generate a hidden key for your local session.</p>
+        </div>
+        <div class="flex items-center gap-2.5 shrink-0">
+          <button type="button" id="generateHiddenKeyBtn"
+            class="bg-white hover:bg-emerald-50 text-emerald-950 border border-emerald-200/80 font-semibold py-2.5 px-4 rounded-xl text-xs shadow-sm transition cursor-pointer">
+            Generate account key
+          </button>
+          <button type="button" id="toggleSettingsBtn" aria-expanded="false" aria-label="Settings" title="Settings"
+            class="w-10 h-10 rounded-full bg-emerald-950/80 hover:bg-purple-950/80 text-emerald-100 border border-emerald-800/70 hover:border-fuchsia-500/40 inline-flex items-center justify-center transition cursor-pointer">
+            <span class="material-symbols-rounded text-[20px]">settings</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-[#09100e] border border-emerald-900/60 rounded-xl px-4 py-3 flex items-center justify-between gap-3">
+        <span class="text-xs text-emerald-200/60 shrink-0">Key:</span>
+        <code id="keyDisplayCode" class="text-xs sm:text-sm font-mono text-emerald-300 select-all break-all">••••••••••••••••••••••••</code>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" id="toggleKeyVisibilityBtn"
+            class="text-xs text-emerald-100 hover:text-white bg-emerald-950 hover:bg-purple-950 border border-emerald-800/60 px-2.5 py-1 rounded-lg transition cursor-pointer">
+            Show
+          </button>
+          <button type="button" id="copyKeyCardBtn"
+            class="text-xs text-pink-200 hover:text-white bg-fuchsia-600/20 hover:bg-fuchsia-600/35 border border-fuchsia-400/30 px-2.5 py-1 rounded-lg transition cursor-pointer">
+            Copy
+          </button>
+        </div>
+      </div>
+
+      <!-- Dynamic status message -->
+      <div id="statusBox" class="hidden p-3 rounded-xl text-xs font-medium border"></div>
+    </div>
+
+    <!-- Collapsible Settings menu containing everything else -->
+    <div id="settingsPanel" class="hidden space-y-4">
+
+      <!-- Key format & advanced key controls -->
+      <div class="bg-[#111c18]/90 backdrop-blur border border-emerald-900/60 rounded-2xl p-6 shadow-xl space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-semibold text-white">Account key &amp; Format Settings</h2>
+          <button type="button" id="fetchKeyCardBtn" class="text-xs text-fuchsia-300 hover:text-pink-200 cursor-pointer">
+            Inspect key payload
+          </button>
+        </div>
+
+        <div class="bg-[#09100e]/90 border border-emerald-900/50 rounded-xl px-4 py-3 text-xs text-emerald-100/90 space-y-1">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-semibold text-emerald-200">Account key Format:</span>
+            <code id="keyFormatPattern" class="font-mono text-pink-300 bg-purple-950/60 px-2 py-0.5 rounded border border-fuchsia-500/25">WS_KEY_[A-Z0-9]{8}_[A-Z0-9]+</code>
+          </div>
+          <p id="keyFormatDescription" class="text-emerald-200/65">
+            Prefix <code class="text-emerald-200">WS_KEY_</code> followed by an 8-character uppercase alphanumeric block, an underscore <code class="text-emerald-200">_</code>, and an uppercase base-36 timestamp suffix (or a valid custom string).
+          </p>
+        </div>
+      </div>
+
+      <!-- Testing and manual editing panel -->
+      <div class="bg-[#111c18]/90 backdrop-blur border border-emerald-900/60 rounded-2xl p-6 shadow-xl space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <h2 class="text-sm font-semibold text-white">WebStorage Console (Direct Read)</h2>
+          <span class="text-xs text-emerald-200/60">Reads localStorage and sessionStorage</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="block text-xs font-medium text-emerald-200/75">Universal account key</label>
+              <div class="flex items-center gap-2">
+                <button type="button" id="getApiKeyBtn" class="text-xs text-emerald-300 hover:text-emerald-200 cursor-pointer">Get</button>
+                <button type="button" id="copyApiKeyBtn" class="text-xs text-pink-300 hover:text-pink-200 cursor-pointer">Copy</button>
+                <button type="button" id="rotateApiKeyBtn" class="text-xs text-purple-300 hover:text-purple-200 cursor-pointer">Rotate</button>
+              </div>
+            </div>
+            <input id="apiKeyInput" type="password" value="MI_CLAVE_API_UNIVERSAL_123" placeholder="Account key"
+              class="w-full bg-[#09100e] border border-emerald-900/70 rounded-xl px-3.5 py-2.5 text-sm text-emerald-50 focus:outline-none focus:border-fuchsia-400 transition" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-emerald-200/75 mb-1.5">Target storage for editing</label>
+            <select id="storageTypeSelect"
+              class="w-full bg-[#09100e] border border-emerald-900/70 rounded-xl px-3.5 py-2.5 text-sm text-emerald-50 focus:outline-none focus:border-fuchsia-400 transition">
+              <option value="localStorage">localStorage</option>
+              <option value="sessionStorage">sessionStorage</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-emerald-200/75 mb-1.5">WebStorage Data or JSON to edit (key -&gt; value)</label>
+          <textarea id="valueInput" rows="4" placeholder='Paste a JSON object of keys/values (e.g. {"local_account": {"user":"Alex","level":5}}) or a value to update'
+            class="w-full bg-[#09100e] border border-emerald-900/70 rounded-xl px-3.5 py-2.5 text-sm font-mono text-emerald-50 focus:outline-none focus:border-fuchsia-400 transition"></textarea>
+        </div>
+
+        <!-- Action buttons -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+          <button id="saveBtn"
+            class="w-full bg-gradient-to-r from-emerald-500 to-purple-600 hover:from-emerald-400 hover:to-purple-500 text-white font-semibold py-2.5 px-4 rounded-xl text-xs transition cursor-pointer">
+            Apply WebStorage Changes
+          </button>
+          <button id="readAllBtn"
+            class="w-full bg-emerald-950/90 hover:bg-purple-950/90 text-emerald-100 border border-emerald-800/70 font-semibold py-2.5 px-4 rounded-xl text-xs transition cursor-pointer">
+            Read All WebStorage
+          </button>
+        </div>
+
+        <!-- JSON output -->
+        <div class="pt-2">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-medium text-emerald-200/75">Current WebStorage Content / Response</span>
+            <div class="flex items-center gap-3">
+              <button id="testGetBtn" class="text-xs text-emerald-300 hover:text-emerald-200 cursor-pointer">Test GET</button>
+              <button id="testPostBtn" class="text-xs text-fuchsia-300 hover:text-pink-200 cursor-pointer">Test POST</button>
+              <button id="copyBtn" class="text-xs text-purple-300 hover:text-purple-200 cursor-pointer">Copy JSON</button>
+            </div>
+          </div>
+          <pre id="output" class="bg-[#09100e] border border-emerald-900/70 rounded-xl p-4 text-xs font-mono text-emerald-100/90 overflow-x-auto max-h-64">{}</pre>
+        </div>
+      </div>
+
+      <!-- Quick integration guide -->
+      <div class="bg-[#111c18]/75 border border-emerald-900/50 rounded-2xl p-5 text-xs text-emerald-200/65 space-y-2">
+        <p class="font-semibold text-emerald-200">Endpoints &amp; Integration</p>
+        <p>1. <strong class="text-emerald-100">GET:</strong> <code class="text-emerald-300">fetch('/api/storage', { headers: { 'x-api-key': '...' } })</code></p>
+        <p>2. <strong class="text-emerald-100">POST:</strong> <code class="text-fuchsia-300">fetch('/api/storage', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': '...' }, body: JSON.stringify({ data: { local_account: { level: 2 } } }) })</code></p>
+        <p>3. <strong class="text-emerald-100">postMessage / URL:</strong> compatible with window/iframe messages or query parameters.</p>
+      </div>
+
+    </div>
+
+  </div>
+
+  <script>
+    // IMPORTANT: Change this key before deploying to your server
+    let UNIVERSAL_API_KEY = "MI_CLAVE_API_UNIVERSAL_123";
+    const API_KEY_STORAGE_KEY = "__bridge_universal_api_key__";
+    const API_KEY_FORMAT_PATTERN = "WS_KEY_[A-Z0-9]{8}_[A-Z0-9]+";
+    const API_KEY_FORMAT_DESC = "Prefix WS_KEY_ + 8 uppercase alphanumeric characters + _ + uppercase base-36 timestamp suffix.";
+
+    const statusBox = document.getElementById("statusBox");
+    const outputEl = document.getElementById("output");
+    const apiKeyInput = document.getElementById("apiKeyInput");
+    const keyDisplayCode = document.getElementById("keyDisplayCode");
+    const toggleKeyVisibilityBtn = document.getElementById("toggleKeyVisibilityBtn");
+    const toggleSettingsBtn = document.getElementById("toggleSettingsBtn");
+    const settingsPanel = document.getElementById("settingsPanel");
+    const storageTypeSelect = document.getElementById("storageTypeSelect");
+    const valueInput = document.getElementById("valueInput");
+    // Key starts hidden by default for a clean, standard app experience
+    let isKeyMasked = true;
+
+    // Refreshes the visible account key display and toggle label
+    function renderKeyDisplay() {
+      const currentKey = UNIVERSAL_API_KEY || "";
+      keyDisplayCode.textContent = isKeyMasked ? "•".repeat(Math.min(24, Math.max(12, currentKey.length))) : currentKey;
+      toggleKeyVisibilityBtn.textContent = isKeyMasked ? "Show" : "Hide";
+      apiKeyInput.type = isKeyMasked ? "password" : "text";
+    }
+
+    // Loads or syncs the universal account key available on the page
+    function loadUniversalApiKey() {
+      try {
+        const saved = window.localStorage.getItem(API_KEY_STORAGE_KEY);
+        if (saved && saved.trim()) {
+          UNIVERSAL_API_KEY = saved.trim();
+        } else {
+          window.localStorage.setItem(API_KEY_STORAGE_KEY, UNIVERSAL_API_KEY);
+        }
+      } catch {
+        // Fallback to in-memory key if localStorage is unavailable
+      }
+      apiKeyInput.value = UNIVERSAL_API_KEY;
+      renderKeyDisplay();
+      return UNIVERSAL_API_KEY;
+    }
+
+    // Generates a new universal account key and stores it as active
+    function generateNewApiKey() {
+      const randomPart = Math.random().toString(36).slice(2, 10).toUpperCase() + "_" + Date.now().toString(36).toUpperCase();
+      UNIVERSAL_API_KEY = "WS_KEY_" + randomPart;
+      try {
+        window.localStorage.setItem(API_KEY_STORAGE_KEY, UNIVERSAL_API_KEY);
+      } catch {
+        // Ignore if storage is unavailable
+      }
+      apiKeyInput.value = UNIVERSAL_API_KEY;
+      renderKeyDisplay();
+      return UNIVERSAL_API_KEY;
+    }
+
+    // Returns the active account key and exposes metadata
+    function getApiKeyCredential() {
+      const activeKey = (apiKeyInput.value || "").trim() || loadUniversalApiKey();
+      UNIVERSAL_API_KEY = activeKey;
+      try {
+        window.localStorage.setItem(API_KEY_STORAGE_KEY, UNIVERSAL_API_KEY);
+      } catch {
+        // Ignore if storage is unavailable
+      }
+      renderKeyDisplay();
+      return {
+        ok: true,
+        apiKey: UNIVERSAL_API_KEY,
+        format: {
+          pattern: API_KEY_FORMAT_PATTERN,
+          example: "WS_KEY_A1B2C3D4_M9X4K2P",
+          description: API_KEY_FORMAT_DESC
+        },
+        header: "x-api-key",
+        endpoints: {
+          storage: "./api/storage",
+          key: "./api/key"
+        }
+      };
+    }
+
+    // Displays status messages without using alert()
+    function showStatus(message, isOk = true) {
+      statusBox.textContent = message;
+      statusBox.classList.remove("hidden", "bg-emerald-950/70", "text-emerald-200", "border-emerald-700/60", "bg-fuchsia-950/60", "text-pink-200", "border-fuchsia-500/50");
+      if (isOk) {
+        statusBox.classList.add("bg-emerald-950/70", "text-emerald-200", "border-emerald-700/60");
+      } else {
+        statusBox.classList.add("bg-fuchsia-950/60", "text-pink-200", "border-fuchsia-500/50");
+      }
+    }
+
+    // Reads a full WebStorage area (localStorage or sessionStorage) attempting JSON parsing
+    function readStorageArea(storageObj) {
+      const data = {};
+      for (let i = 0; i < storageObj.length; i++) {
+        const k = storageObj.key(i);
+        if (k === API_KEY_STORAGE_KEY) continue;
+        const raw = storageObj.getItem(k);
+        try {
+          data[k] = JSON.parse(raw);
+        } catch {
+          data[k] = raw;
+        }
+      }
+      return data;
+    }
+
+    // Reads all WebStorage data (localStorage and sessionStorage) without requiring a specific key
+    function readAllStorage() {
+      return {
+        localStorage: readStorageArea(window.localStorage),
+        sessionStorage: readStorageArea(window.sessionStorage)
+      };
+    }
+
+    // Writes one or more key-value pairs into the target storage area
+    function applyStorageEntries(entries, targetArea = "localStorage") {
+      const target = targetArea === "sessionStorage" ? window.sessionStorage : window.localStorage;
+      const updated = {};
+
+      if (entries && typeof entries === "object" && !Array.isArray(entries)) {
+        for (const [k, val] of Object.entries(entries)) {
+          if (!k) continue;
+          const serialized = typeof val === "string" ? val : JSON.stringify(val);
+          target.setItem(k, serialized);
+          try {
+            updated[k] = JSON.parse(serialized);
+          } catch {
+            updated[k] = serialized;
+          }
+        }
+      }
+      return updated;
+    }
+
+    // Core client API validated by universal key (automatic full read)
+    function executeStorageAction(payload) {
+      try {
+        if (!payload || payload.apiKey !== UNIVERSAL_API_KEY) {
+          return { ok: false, error: "Invalid or missing account key." };
+        }
+
+        const action = payload.action || (payload.data || payload.entries || payload.updates || payload.value !== undefined ? "set" : "getAll");
+        const area = payload.storage === "sessionStorage" ? "sessionStorage" : "localStorage";
+
+        switch (action) {
+          case "getAll":
+          case "get":
+            return { ok: true, action: "getAll", webStorage: readAllStorage() };
+
+          case "set":
+          case "update": {
+            const rawInput = payload.data || payload.entries || payload.updates || payload.value;
+            let parsedEntries = rawInput;
+
+            if (typeof rawInput === "string") {
+              try {
+                parsedEntries = JSON.parse(rawInput);
+              } catch {
+                return { ok: false, error: "Provide a valid JSON object with the keys and values to update." };
+              }
+            }
+
+            // Supports { localStorage: {...}, sessionStorage: {...} } or directly { key: value }
+            let applied = {};
+            if (parsedEntries && typeof parsedEntries === "object" && !Array.isArray(parsedEntries)) {
+              if (parsedEntries.localStorage || parsedEntries.sessionStorage) {
+                if (parsedEntries.localStorage) {
+                  applied.localStorage = applyStorageEntries(parsedEntries.localStorage, "localStorage");
+                }
+                if (parsedEntries.sessionStorage) {
+                  applied.sessionStorage = applyStorageEntries(parsedEntries.sessionStorage, "sessionStorage");
+                }
+              } else {
+                applied[area] = applyStorageEntries(parsedEntries, area);
+              }
+            } else {
+              return { ok: false, error: "Data payload for editing must be a JSON object." };
+            }
+
+            return {
+              ok: true,
+              action: "set",
+              updated: applied,
+              webStorage: readAllStorage()
+            };
+          }
+
+          default:
+            return { ok: true, action: "getAll", webStorage: readAllStorage() };
+        }
+      } catch (err) {
+        return { ok: false, error: "Error accessing WebStorage: " + err.message };
+      }
+    }
+
+    // 1. Listens for external requests via window.postMessage (ideal for iframes)
+    window.addEventListener("message", (event) => {
+      if (!event.data || typeof event.data !== "object") return;
+      if (event.data.action === "getApiKey") {
+        const keyInfo = getApiKeyCredential();
+        outputEl.textContent = JSON.stringify(keyInfo, null, 2);
+        showStatus("Account key sent via postMessage.", true);
+        if (event.source && typeof event.source.postMessage === "function") {
+          const targetOrigin = event.origin && event.origin !== "null" ? event.origin : "*";
+          event.source.postMessage({ source: "webstorage-bridge", ...keyInfo }, targetOrigin);
+        }
+        return;
+      }
+      if (!event.data.action && event.data.data === undefined && event.data.value === undefined && !event.data.apiKey) return;
+
+      const response = executeStorageAction(event.data);
+      outputEl.textContent = JSON.stringify(response, null, 2);
+      showStatus(response.ok ? `postMessage action '${response.action}' executed.` : response.error, response.ok);
+
+      if (event.source && typeof event.source.postMessage === "function") {
+        const targetOrigin = event.origin && event.origin !== "null" ? event.origin : "*";
+        event.source.postMessage({ source: "webstorage-bridge", ...response }, targetOrigin);
+      }
+    });
+
+    // 2. Processes URL query parameters when loading the page
+    function handleUrlParameters() {
+      const params = new URLSearchParams(window.location.search);
+      const currentStorage = readAllStorage();
+      outputEl.textContent = JSON.stringify(currentStorage, null, 2);
+      if (!valueInput.value.trim()) {
+        valueInput.value = JSON.stringify(currentStorage.localStorage, null, 2);
+      }
+
+      if (!params.has("action") && !params.has("data") && !params.has("value")) {
+        return;
+      }
+
+      const payload = {
+        apiKey: params.get("apiKey"),
+        action: params.get("action") || "set",
+        storage: params.get("storage") || "localStorage",
+        data: params.get("data") || params.get("value")
+      };
+
+      const response = executeStorageAction(payload);
+      outputEl.textContent = JSON.stringify(response, null, 2);
+      showStatus(response.ok ? `URL command '${response.action}' applied.` : response.error, response.ok);
+    }
+
+    // 3. Registers a Service Worker in the same origin to intercept GET and POST on /api/storage
+    async function initRestEndpoints() {
+      if (!("serviceWorker" in navigator) || !window.isSecureContext) {
+        showStatus("HTTPS or localhost is required for GET/POST endpoints.", false);
+        return;
+      }
+
+      // Service Worker code acting as a REST router delegating to the active client tab
+      const swCode = `
+        self.addEventListener('install', (e) => self.skipWaiting());
+        self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+
+        self.addEventListener('fetch', (event) => {
+          const url = new URL(event.request.url);
+          if (url.pathname.endsWith('/api/key') && event.request.method.toUpperCase() === 'GET') {
+            event.respondWith((async () => {
+              const allClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+              if (!allClients.length) {
+                return new Response(JSON.stringify({ ok: false, error: 'Open the bridge page in a tab to get the account key.' }), {
+                  status: 503,
+                  headers: { 'Content-Type': 'application/json' }
+                });
+              }
+              const keyResult = await new Promise((resolve) => {
+                const channel = new MessageChannel();
+                channel.port1.onmessage = (msgEvent) => resolve(msgEvent.data);
+                allClients[0].postMessage({ type: 'SW_GET_API_KEY' }, [channel.port2]);
+              });
+              return new Response(JSON.stringify(keyResult), {
+                status: 200,
+                headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }
+              });
+            })());
+            return;
+          }
+
+          if (!url.pathname.endsWith('/api/storage')) return;
+
+          event.respondWith((async () => {
+            try {
+              const method = event.request.method.toUpperCase();
+              const headerKey = event.request.headers.get('x-api-key');
+              const queryKey = url.searchParams.get('apiKey');
+              let body = {};
+
+              if (method === 'POST' || method === 'PUT' || method === 'DELETE') {
+                try { body = await event.request.json(); } catch {}
+              }
+
+              const payload = {
+                apiKey: headerKey || queryKey || body.apiKey,
+                action: method === 'GET' ? 'getAll' : (body.action || 'set'),
+                storage: url.searchParams.get('storage') || body.storage || 'localStorage',
+                data: body.data !== undefined ? body.data : (body.value !== undefined ? body.value : url.searchParams.get('data'))
+              };
+
+              const allClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+              if (!allClients.length) {
+                return new Response(JSON.stringify({ ok: false, error: 'Open the bridge page in a tab to access localStorage.' }), {
+                  status: 503,
+                  headers: { 'Content-Type': 'application/json' }
+                });
+              }
+
+              // Requests the client tab to execute the operation on localStorage
+              const result = await new Promise((resolve) => {
+                const channel = new MessageChannel();
+                channel.port1.onmessage = (msgEvent) => resolve(msgEvent.data);
+                allClients[0].postMessage({ type: 'SW_STORAGE_RPC', payload }, [channel.port2]);
+              });
+
+              return new Response(JSON.stringify(result), {
+                status: result.ok ? 200 : 401,
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Access-Control-Allow-Origin': '*'
+                }
+              });
+            } catch (err) {
+              return new Response(JSON.stringify({ ok: false, error: err.message }), {
+                status: 500,
+                headers: { 'Content-Type': 'application/json' }
+              });
+            }
+          })());
+        });
+      `;
+
+      try {
+        const blob = new Blob([swCode], { type: "application/javascript" });
+        const swUrl = URL.createObjectURL(blob);
+        await navigator.serviceWorker.register(swUrl, { scope: "./" });
+        await navigator.serviceWorker.ready;
+
+        // Listens for RPC requests sent by the Service Worker toward localStorage
+        navigator.serviceWorker.addEventListener("message", (event) => {
+          if (event.data && event.data.type === "SW_GET_API_KEY" && event.ports[0]) {
+            const keyInfo = getApiKeyCredential();
+            outputEl.textContent = JSON.stringify(keyInfo, null, 2);
+            showStatus("Account key queried via GET /api/key.", true);
+            event.ports[0].postMessage(keyInfo);
+            return;
+          }
+          if (event.data && event.data.type === "SW_STORAGE_RPC" && event.ports[0]) {
+            const res = executeStorageAction(event.data.payload);
+            outputEl.textContent = JSON.stringify(res, null, 2);
+            showStatus(res.ok ? `HTTP endpoint '${event.data.payload.action}' executed.` : res.error, res.ok);
+            event.ports[0].postMessage(res);
+          }
+        });
+
+        showStatus("GET/POST endpoints active.", true);
+      } catch (err) {
+        showStatus("Service Worker unavailable: " + err.message, false);
+      }
+    }
+
+    // Opens/exposes GET and POST endpoints on /api/storage when loading the page
+    function openWebEndpoints() {
+      return initRestEndpoints();
+    }
+
+    // Live tests against the GET and POST endpoints exposed by the page
+    async function callGetEndpoint() {
+      try {
+        const res = await fetch("./api/storage", {
+          method: "GET",
+          headers: { "x-api-key": apiKeyInput.value.trim() }
+        });
+        const data = await res.json();
+        outputEl.textContent = JSON.stringify(data, null, 2);
+        showStatus(data.ok ? "WebStorage read from GET /api/storage." : data.error, data.ok);
+      } catch (err) {
+        showStatus("Error in GET /api/storage: " + err.message, false);
+      }
+    }
+
+    async function callPostEndpoint() {
+      try {
+        let parsedData = {};
+        if (valueInput.value.trim()) {
+          parsedData = JSON.parse(valueInput.value);
+        }
+
+        const res = await fetch("./api/storage", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-api-key": apiKeyInput.value.trim()
+          },
+          body: JSON.stringify({
+            action: "set",
+            storage: storageTypeSelect.value,
+            data: parsedData
+          })
+        });
+        const data = await res.json();
+        outputEl.textContent = JSON.stringify(data, null, 2);
+        showStatus(data.ok ? "WebStorage updated from POST /api/storage." : data.error, data.ok);
+      } catch (err) {
+        showStatus("Error in POST /api/storage: " + err.message, false);
+      }
+    }
+
+    // Local UI events
+    document.getElementById("saveBtn").addEventListener("click", () => {
+      const res = executeStorageAction({
+        apiKey: apiKeyInput.value.trim(),
+        action: "set",
+        storage: storageTypeSelect.value,
+        data: valueInput.value
+      });
+      outputEl.textContent = JSON.stringify(res, null, 2);
+      if (res.ok && res.webStorage) {
+        valueInput.value = JSON.stringify(res.webStorage[storageTypeSelect.value], null, 2);
+      }
+      showStatus(res.ok ? "Changes applied to WebStorage." : res.error, res.ok);
+    });
+
+    document.getElementById("readAllBtn").addEventListener("click", () => {
+      const res = executeStorageAction({
+        apiKey: apiKeyInput.value.trim(),
+        action: "getAll"
+      });
+      outputEl.textContent = JSON.stringify(res, null, 2);
+      if (res.ok && res.webStorage) {
+        valueInput.value = JSON.stringify(res.webStorage[storageTypeSelect.value], null, 2);
+      }
+      showStatus(res.ok ? "Full WebStorage read completed." : res.error, res.ok);
+    });
+
+    document.getElementById("copyBtn").addEventListener("click", () => {
+      const temp = document.createElement("textarea");
+      temp.value = outputEl.textContent;
+      document.body.appendChild(temp);
+      temp.select();
+      document.execCommand("copy");
+      document.body.removeChild(temp);
+      showStatus("JSON copied to clipboard.", true);
+    });
+
+    document.getElementById("testGetBtn").addEventListener("click", callGetEndpoint);
+    document.getElementById("testPostBtn").addEventListener("click", callPostEndpoint);
+
+    // Toggles the collapsible Settings menu
+    toggleSettingsBtn.addEventListener("click", () => {
+      const isOpen = !settingsPanel.classList.contains("hidden");
+      settingsPanel.classList.toggle("hidden", isOpen);
+      toggleSettingsBtn.setAttribute("aria-expanded", String(!isOpen));
+      toggleSettingsBtn.title = isOpen ? "Settings" : "Close Settings";
+      toggleSettingsBtn.setAttribute("aria-label", isOpen ? "Settings" : "Close Settings");
+    });
+
+    // Primary button action: generates a new hidden account key in one click
+    document.getElementById("generateHiddenKeyBtn").addEventListener("click", () => {
+      isKeyMasked = true;
+      generateNewApiKey();
+      renderKeyDisplay();
+      showStatus("New hidden account key generated.", true);
+    });
+
+    function handleObtainApiKey() {
+      isKeyMasked = false;
+      const keyInfo = getApiKeyCredential();
+      outputEl.textContent = JSON.stringify(keyInfo, null, 2);
+      showStatus("Account key retrieved: " + keyInfo.apiKey, true);
+    }
+
+    function handleCopyApiKey() {
+      const keyInfo = getApiKeyCredential();
+      const temp = document.createElement("textarea");
+      temp.value = keyInfo.apiKey;
+      document.body.appendChild(temp);
+      temp.select();
+      document.execCommand("copy");
+      document.body.removeChild(temp);
+      showStatus("Account key copied to clipboard.", true);
+    }
+
+    document.getElementById("fetchKeyCardBtn").addEventListener("click", handleObtainApiKey);
+    document.getElementById("copyKeyCardBtn").addEventListener("click", handleCopyApiKey);
+    toggleKeyVisibilityBtn.addEventListener("click", () => {
+      isKeyMasked = !isKeyMasked;
+      renderKeyDisplay();
+    });
+
+    document.getElementById("getApiKeyBtn").addEventListener("click", handleObtainApiKey);
+    document.getElementById("copyApiKeyBtn").addEventListener("click", handleCopyApiKey);
+    document.getElementById("rotateApiKeyBtn").addEventListener("click", () => {
+      isKeyMasked = false;
+      const newKey = generateNewApiKey();
+      const keyInfo = getApiKeyCredential();
+      outputEl.textContent = JSON.stringify(keyInfo, null, 2);
+      showStatus("New account key generated: " + newKey, true);
+    });
+
+    apiKeyInput.addEventListener("input", () => {
+      UNIVERSAL_API_KEY = apiKeyInput.value;
+      renderKeyDisplay();
+    });
+
+    // Initialization on load
+    window.addEventListener("load", () => {
+      loadUniversalApiKey();
+      handleUrlParameters();
+      openWebEndpoints();
+    });
+  </script>
+</body>
+</html>
